@@ -265,6 +265,7 @@ function App() {
   const [pull, setPull] = useState(0)
   const [enabled, setEnabled] = useState(sound.enabled)
   const [zoom, setZoom] = useState(1)
+  const [dark, setDark] = useState(false)
   const [hover, setHover] = useState(null)
   const [fallback, setFallback] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -275,6 +276,7 @@ function App() {
     events = useRef({}),
     back = useRef()
   const data = projects[project]
+  const about = page === 'About'
   const [plugged, setPlugged] = useState(null)
   const [pets, setPets] = useState(0)
   const connections = React.useMemo(() => toolConnections(plugged), [plugged])
@@ -291,6 +293,10 @@ function App() {
   function reset() {
     scene.current?.reset()
     setZoom(1)
+  }
+  function toggleDark() {
+    play('switch')
+    setDark((current) => !current)
   }
   function select(id, index = null) {
     play('slide')
@@ -354,7 +360,9 @@ function App() {
         ;['key', 'tick', 'tap', 'switch', 'snap', 'press'].forEach((clip, i) =>
           setTimeout(() => play(clip), i * 76),
         )
-      } else play('pop')
+      } else if (id === 'lamp') toggleDark()
+      else if (id === 'harsh') play('pop')
+      else play('pop')
     },
   }
   useEffect(() => {
@@ -399,8 +407,16 @@ function App() {
   }, [])
   useEffect(() => {
     if (scene.current)
-      Object.assign(scene.current.state, { selected: project, pull, hover, layer, zoom })
-  }, [project, pull, hover, layer, zoom])
+      Object.assign(scene.current.state, {
+        selected: project,
+        pull,
+        hover,
+        layer,
+        zoom,
+        dark,
+        about: page === 'About',
+      })
+  }, [project, pull, hover, layer, zoom, dark, page])
   useEffect(() => {
     if (!scene.current) return
     scene.current.state.patch = plugged && {
@@ -415,10 +431,16 @@ function App() {
     }
   }, [layer, project, page])
   useEffect(() => {
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) meta.content = dark ? '#0b0816' : '#e3e5ff'
+  }, [dark])
+  useEffect(() => {
     if (project && page === 'Workbench') back.current?.focus({ preventScroll: true })
     function escape(e) {
-      if (e.key !== 'Escape' || page !== 'Workbench') return
-      if (data) close()
+      if (e.key !== 'Escape') return
+      if (page === 'About') navigate('Workbench')
+      else if (page !== 'Workbench') return
+      else if (data) close()
       else if (plugged) patch(null)
     }
     document.addEventListener('keydown', escape)
@@ -448,10 +470,13 @@ function App() {
       </div>
     )
   }
-  const sheet = page !== 'Workbench'
+  const sheet = page !== 'Workbench' && !about
   return (
     <main
-      className={data ? 'focused' : plugged ? 'patched' : ''}
+      className={[
+        about ? 'about-mode' : data ? 'focused' : plugged ? 'patched' : '',
+        dark ? 'dark' : '',
+      ].filter(Boolean).join(' ')}
       onPointerOver={(e) => {
         const button = e.target.closest('button,a')
         if (e.pointerType === 'mouse' && button && !button.contains(e.relatedTarget)) play('tick')
@@ -488,7 +513,7 @@ function App() {
           </button>
         </div>
       </header>
-      {!data && (
+      {!data && !about && (
         <>
           <div className={'labels ' + (fallback ? 'static' : '')}>
             {fallback && <img ref={staticDesk} src="/desk.webp" alt="Harsh’s workbench" />}
@@ -616,7 +641,7 @@ function App() {
           </footer>
         </>
       )}
-      {data && (
+      {data && !about && (
         <>
           {fallback && (
             <div className="cutaway">
@@ -723,6 +748,51 @@ function App() {
           </aside>
         </>
       )}
+      {about && (
+        <>
+          <button ref={back} className="back about-back" onClick={() => navigate('Workbench')}>
+            <ArrowLeft />
+            Workbench
+          </button>
+          <section className="about-stage" aria-labelledby="about-heading">
+            <h1 id="about-heading">
+              Hey, I’m Harsh<span>.</span>
+            </h1>
+            <p className="about-lead">
+              I build apps and websites for web, mobile, and macOS. Usually stuff I wanted to use
+              myself.
+            </p>
+            <p>
+              Blink only stays open for ten minutes a day. Liquid Lyrics puts the words first. Nova
+              is my take on a macOS browser. I just like trying ideas and sweating the small details.
+            </p>
+            <div className="about-tags" aria-label="Focus areas">
+              <span>Web · React</span>
+              <span>Mobile · Expo</span>
+              <span>Desktop · Electron</span>
+              <span>Motion · 3D</span>
+            </div>
+            <div className="about-actions">
+              <button className="primary" onClick={() => navigate('Projects')}>
+                Explore my projects <ArrowRight />
+              </button>
+              <button className="about-secondary" onClick={() => navigate('Stack')}>
+                <Layers /> View my stack
+              </button>
+            </div>
+            <ContactLinks />
+          </section>
+          {fallback ? (
+            <div className="about-fallback-portrait" aria-hidden="true">
+              <Portrait />
+            </div>
+          ) : (
+            <p className="about-hint">
+              <Rotate3d /> Drag to spin · Click Harsh to wave
+            </p>
+          )}
+        </>
+      )}
       {page === 'Preview' ? (
         <ProjectPreview project={data} selectedLayer={layer} plugged={plugged} close={close} />
       ) : (
@@ -732,7 +802,6 @@ function App() {
               {
                 Projects: 'Projects',
                 Stack: 'My stack',
-                About: 'Hey, I’m Harsh.',
                 Contact: 'Get in touch',
               }[page]
             }
@@ -762,23 +831,6 @@ function App() {
                   </button>
                 )}
                 {tool && projectRows(tool)}
-              </>
-            )}
-            {page === 'About' && (
-              <>
-                <Portrait />
-                <p>
-                  I’m a developer building for the web, mobile, and macOS. I like playing with the way an
-                  interface changes what we do.
-                </p>
-                <p>
-                  What if a social feed lasted just ten minutes? What if the lyrics took center stage?
-                  Those questions became Blink and Liquid Lyrics.
-                </p>
-                <button className="primary" onClick={() => navigate('Projects')}>
-                  Explore my projects <ArrowRight />
-                </button>
-                <ContactLinks />
               </>
             )}
             {page === 'Contact' && (

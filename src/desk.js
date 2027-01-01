@@ -7,6 +7,7 @@ import {
   ring,
   tube,
   group,
+  mesh,
   paint,
   shadow,
   finish,
@@ -226,6 +227,106 @@ function headphones(desk) {
   return p
 }
 
+function lamp(desk) {
+  // Tall standing arc floor lamp resting on the floor beside the left edge of the rug
+  const p = group(desk, -7.52, -1.365, -0.8)
+  p.userData.action = 'lamp'
+  shadow(p, 1.85, 1.48, 0, 0.01, 0, 0.56)
+
+  const brass = finish('#d9a774', 0.32, 0.28)
+  const brassDark = finish('#aa7648', 0.42, 0.24)
+  const marble = finish('#2f2940', 0.48, 0.06)
+  const shadeOuter = new T.MeshStandardMaterial({
+    color: '#f4edff',
+    emissive: '#ffcb6b',
+    emissiveIntensity: 0,
+    roughness: 0.44,
+  })
+  const shadeInner = new T.MeshStandardMaterial({
+    color: '#fff1cc',
+    emissive: '#ffcf70',
+    emissiveIntensity: 0,
+    roughness: 0.72,
+    side: T.BackSide,
+  })
+  const bulbMat = new T.MeshStandardMaterial({
+    color: '#fff9e8',
+    emissive: '#ffe094',
+    emissiveIntensity: 0,
+    roughness: 0.18,
+  })
+  const switchMat = new T.MeshStandardMaterial({
+    color: '#e87a90',
+    emissive: '#ffbe55',
+    emissiveIntensity: 0,
+    roughness: 0.32,
+  })
+
+  // Heavy weighted floor base
+  cylinder(p, marble, 0.51, 0.15, 0, 0.075, 0, 0.55)
+  ring(p, brass, 0.51, 0.022, 0, 0.145, 0).rotation.x = Math.PI / 2
+  cylinder(p, brassDark, 0.145, 0.12, 0, 0.19, 0, 0.185)
+  // Step-on foot pedal switch on base
+  cylinder(p, marble, 0.095, 0.055, 0.28, 0.17, 0.24, 0.105)
+  cylinder(p, switchMat, 0.058, 0.032, 0.28, 0.2, 0.24)
+
+  // Tall sweeping brass arc pole curving high over the left side of the desk
+  const polePath = [
+    [0, 0.2, 0],
+    [0, 2.25, 0],
+    [0.05, 4.15, 0.03],
+    [0.42, 5.32, 0.18],
+    [1.08, 5.5, 0.34],
+    [1.56, 5.12, 0.44],
+    [1.62, 4.72, 0.46],
+  ]
+  tube(p, brass, polePath, 0.068)
+  // Mid-pole brass sleeve collar & upper joint detail
+  cylinder(p, brassDark, 0.092, 0.22, 0, 2.35, 0)
+  ring(p, brassDark, 0.088, 0.02, 0.05, 4.08, 0.03).rotation.x = Math.PI / 2
+
+  // Swiveling big mid-century dome head hanging high above the left side of the desk
+  const head = group(p, 1.62, 4.72, 0.46)
+  head.rotation.z = 0.08
+  head.rotation.x = -0.05
+  ball(head, brassDark, 0.095, 0.095, 0.095, 0, 0, 0)
+  cylinder(head, brass, 0.135, 0.2, 0, -0.1, 0, 0.21)
+  ring(head, brassDark, 0.17, 0.02, 0, -0.15, 0).rotation.x = Math.PI / 2
+
+  // Big rounded bell shade, open at the bottom (bottom-to-top for outward normals)
+  const profile = [
+    new T.Vector2(0.62, -0.58),
+    new T.Vector2(0.58, -0.46),
+    new T.Vector2(0.49, -0.3),
+    new T.Vector2(0.36, -0.15),
+    new T.Vector2(0.24, -0.05),
+    new T.Vector2(0.16, 0),
+  ]
+  const outerGeo = new T.LatheGeometry(profile, 40)
+  const innerGeo = new T.LatheGeometry(
+    profile.map((v) => new T.Vector2(Math.max(0.1, v.x - 0.015), v.y + 0.005)),
+    40,
+  )
+  mesh(head, outerGeo, shadeOuter, 0, -0.14, 0)
+  const shadeInnerMesh = mesh(head, innerGeo, shadeInner, 0, -0.14, 0)
+  shadeInnerMesh.castShadow = false
+  shadeInnerMesh.receiveShadow = false
+
+  // Thick brass rim around the bottom lip
+  ring(head, brass, 0.62, 0.028, 0, -0.72, 0).rotation.x = Math.PI / 2
+
+  // Big frosted glowing globe bulb inside the shade
+  const bulbMesh = ball(head, bulbMat, 0.165, 0.19, 0.165, 0, -0.49, 0)
+  bulbMesh.castShadow = false
+  bulbMesh.receiveShadow = false
+
+  // Warm wide point light just beneath the shade mouth
+  const bulb = new T.PointLight('#ffdca0', 0, 24, 1.2)
+  bulb.position.set(0, -0.82, 0)
+  head.add(bulb)
+  return { group: p, head, light: bulb, shadeOuter, shadeInner, bulbMat, switchMat }
+}
+
 export function furniture(parent) {
   const desk = group(parent)
   table(desk)
@@ -233,7 +334,17 @@ export function furniture(parent) {
   const caps = keys(desk),
     leaves = plant(desk),
     cup = mug(desk),
-    phones = headphones(desk)
+    phones = headphones(desk),
+    lampObj = lamp(desk)
+  const {
+    group: lampGroup,
+    head: lampHead,
+    light: bulb,
+    shadeOuter,
+    shadeInner,
+    bulbMat,
+    switchMat,
+  } = lampObj
   shadow(desk, 2.33, 1.6, -2.94, 0.01, -0.04, 0.72)
   shadow(desk, 3.07, 1.87, 3.12, 0.011, -0.99, 0.74)
   shadow(desk, 2.14, 1.46, -5.14, 0.01, 1.25, 0.65)
@@ -255,9 +366,18 @@ export function furniture(parent) {
     cup.position.y = 0.01 + bounce('coffee') * 0.54 + (hover === 'coffee' ? 0.065 : 0)
     cup.rotation.z = bounce('coffee') * 0.19
     phones.position.y = 0.02 + bounce('audio') * 0.38
+    lampHead.rotation.z =
+      0.08 + Math.sin(age('lamp') * 9) * 0.1 * bounce('lamp') + (hover === 'lamp' ? 0.05 : 0)
+    lampHead.rotation.x = -0.05 + (hover === 'lamp' ? -0.04 : 0)
+    lampGroup.position.y = -1.365
+    const glow = Math.min(1, bulb.intensity / 12)
+    shadeOuter.emissiveIntensity = glow * 0.22
+    shadeInner.emissiveIntensity = glow * 1.25
+    bulbMat.emissiveIntensity = glow * 1.9
+    switchMat.emissiveIntensity = glow * 1.0
     caps.forEach((cap, i) => {
       cap.position.y = 0.345 - Math.max(0, 1 - Math.abs(i / 65 - age('keyboard')) * 14) * 0.079
     })
   }
-  return { desk, respond, animate, casper: casper.cat }
+  return { desk, respond, animate, casper: casper.cat, lampLight: bulb }
 }

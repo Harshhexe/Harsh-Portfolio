@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { computer, phone, player, sockBox, brandBook } from './devices'
 import { furniture } from './desk'
 import { patchPanel } from './patch-panel'
+import { harshCharacter } from './harsh'
 
 const clamp = T.MathUtils.clamp,
   mix = T.MathUtils.lerp
@@ -43,9 +44,12 @@ export function workbench(canvas, events) {
   key.shadow.normalBias = 0.012
   const rim = new T.DirectionalLight('#fff2ff', 1.13)
   rim.position.set(4, 4, -5)
-  scene.add(key, rim, new T.HemisphereLight('#e7efff', '#ffcadf', 0.83))
+  const hemi = new T.HemisphereLight('#e7efff', '#ffcadf', 0.83)
+  scene.add(key, rim, hemi)
   const set = furniture(scene)
+  const bulb = set.lampLight
   const panel = patchPanel(set.desk)
+  const harsh = harshCharacter(scene)
   const devices = {
     blink: phone(scene),
     nova: computer(scene),
@@ -53,7 +57,7 @@ export function workbench(canvas, events) {
     socks: sockBox(scene),
     uncommon: brandBook(scene),
   }
-  const state = { selected: null, pull: 0, layer: null, hover: null, zoom: 1, patch: null }
+  const state = { selected: null, pull: 0, layer: null, hover: null, zoom: 1, patch: null, about: false }
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
   let width,
     height,
@@ -67,11 +71,14 @@ export function workbench(canvas, events) {
     angle = turn,
     elevation = tilt,
     focus = 0,
+    aboutFocus = 0,
     pull = 0,
     zoom = 1,
     patchView = 0,
     spin = -0.48,
-    spinGoal = spin
+    spinGoal = spin,
+    harshSpin = 0.34,
+    harshSpinGoal = harshSpin
   let current = null,
     changingUntil = 0
   let lastScene = ''
@@ -124,19 +131,32 @@ export function workbench(canvas, events) {
       hover,
       state.zoom,
       state.patch?.name,
+      state.dark,
+      state.about,
       turn,
       tilt,
       spinGoal,
+      harshSpinGoal,
     ].join()
     if (lastScene !== signature) {
       lastScene = signature
       changingUntil = t + 0.85
     }
     const changing = t < changingUntil
-    if (dt < (changing ? 1 / 62 : 1 / 25)) return
+    if (dt < (changing || aboutFocus > 0.05 ? 1 / 62 : 1 / 25)) return
     renderer.shadowMap.needsUpdate = changing
     previous = t
     const ease = reduce.matches ? 1 : 1 - Math.exp(-dt * 10)
+    const dim = !!state.dark
+    scene.environmentIntensity = mix(scene.environmentIntensity, dim ? 0.16 : 0.36, ease)
+    key.intensity = mix(key.intensity, dim ? 0.62 : 1.74, ease)
+    key.color.set(dim ? '#8a82b5' : '#fff1df')
+    rim.intensity = mix(rim.intensity, dim ? 0.42 : 1.13, ease)
+    rim.color.set(dim ? '#9588c9' : '#fff2ff')
+    hemi.color.set(dim ? '#4e4670' : '#e7efff')
+    hemi.groundColor.set(dim ? '#1f162b' : '#ffcadf')
+    hemi.intensity = mix(hemi.intensity, dim ? 0.56 : 0.83, ease)
+    bulb.intensity = mix(bulb.intensity, dim ? 12 : 0, ease)
     const landscape = height < 530 && width >= 560
     const small = width < (landscape ? 560 : 760)
     const placePins = width > 850 && height > 530
@@ -144,34 +164,51 @@ export function workbench(canvas, events) {
     if (state.selected) current = state.selected
     const active = devices[current]
     focus = mix(focus, state.selected ? 1 : 0, ease)
+    aboutFocus = mix(aboutFocus, state.about ? 1 : 0, ease)
     pull = mix(pull, state.pull, Math.min(ease * 1.13, 1))
     spin = mix(spin, spinGoal, ease)
+    harshSpin = mix(harshSpin, harshSpinGoal, ease)
     angle = mix(angle, turn, ease)
     zoom = mix(zoom, state.zoom, ease)
     patchView = mix(patchView, state.patch ? 1 : 0, ease)
     elevation = mix(elevation, tilt, ease)
-    const camAngle = mix(elevation, 0.22, focus)
-    camera.position.set(0, 18 * Math.sin(camAngle), 18 * Math.cos(camAngle))
-    camera.lookAt(0, 0, 0)
+    const camAngle = mix(mix(elevation, 0.22, focus), 0.24, aboutFocus)
+    const camX = mix(0, 18, aboutFocus)
+    const camTargetY = aboutFocus * 0.25
+    camera.position.set(camX, 18 * Math.sin(camAngle) + camTargetY, 18 * Math.cos(camAngle))
+    camera.lookAt(camX, camTargetY, 0)
     const viewWidth = small ? width * 0.94 : width - Math.min(480, width * 0.43) - 64
     const viewHeight = small ? Math.min(height * 0.36, 320) : height - (landscape ? 124 : 230)
     const fullScale = Math.min(
-      width / (small ? 15.7 : 16.1),
-      (height - (landscape ? 183 : small ? 247 : 245)) / 8.5,
+      width / (small ? 17.6 : 17.8),
+      (height - (landscape ? 183 : small ? 247 : 245)) / 9.2,
       136,
     )
+    const aboutViewWidth = small ? width * 0.92 : Math.min(width * 0.54, 760)
+    const aboutViewHeight = small ? Math.min(height * 0.46, 360) : height - (landscape ? 100 : 150)
+    const aboutPx = Math.min(aboutViewWidth / 3.2, Math.max(24, aboutViewHeight) / 3.55)
     px = mix(
-      Math.max(18, fullScale) * zoom * (1 - 0.12 * patchView),
-      Math.min(viewWidth / 7.2, Math.max(24, viewHeight) / 4.6),
-      focus,
+      mix(
+        Math.max(18, fullScale) * zoom * (1 - 0.12 * patchView),
+        Math.min(viewWidth / 7.2, Math.max(24, viewHeight) / 4.6),
+        focus,
+      ),
+      aboutPx,
+      aboutFocus,
     )
     const left = small ? 0 : -(width - viewWidth) / 2 + 12
     const top = small ? height * 0.5 - viewHeight * 0.5 - 80 : 2
-    const offsetX = left * focus,
+    const aboutOffsetX = small ? 0 : -width * 0.21
+    const aboutOffsetY = small ? height * 0.24 : px * 0.22
+    const offsetX = mix(left * focus, aboutOffsetX, aboutFocus),
       offsetY = mix(
-        px * 0.6 + (small && height < 650 ? -22 : -8) + (small ? 21 : 45) * patchView,
-        top,
-        focus,
+        mix(
+          px * 0.56 + (small && height < 650 ? -22 : -8) + (small ? 21 : 45) * patchView,
+          top,
+          focus,
+        ),
+        aboutOffsetY,
+        aboutFocus,
       )
     camera.left = (-width / 2 - offsetX) / px
     camera.right = (width / 2 - offsetX) / px
@@ -182,8 +219,13 @@ export function workbench(canvas, events) {
     const base = -0.65 - (small ? 0.14 : 0)
     set.desk.position.y = base - focus * 10
     set.desk.rotation.y = angle
-    set.desk.visible = focus < 0.92
+    set.desk.visible = focus < 0.92 && aboutFocus < 0.96
     set.animate(reduce.matches ? 0 : t, state.hover || hover)
+    harsh.root.visible = aboutFocus > 0.01
+    if (harsh.root.visible) {
+      harsh.root.rotation.y = mix(0.25, harshSpin, aboutFocus)
+      harsh.animate(reduce.matches ? 0 : t, dim)
+    }
     panel.animate(state.patch, t, reduce.matches)
     panel.placeControl(events.labels.socket, camera, width, height)
     const petButton = events.labels.casper
@@ -199,7 +241,7 @@ export function workbench(canvas, events) {
       const { root, parts, w, h, depth } = device
       const [x, y, z, yaw, pitch, deskScale = 1] = positions[id]
       const selected = active === device
-      root.visible = selected || focus < 0.92
+      root.visible = selected ? aboutFocus < 0.96 : focus < 0.92 && aboutFocus < 0.96
       if (!root.visible) continue
       const hot = (state.hover || hover) === id
       const lift = hot && !state.selected ? 0.135 : 0
@@ -260,9 +302,11 @@ export function workbench(canvas, events) {
       camera,
     )
     const hits = ray.intersectObjects(
-      state.selected
-        ? [devices[state.selected].root]
-        : [set.desk, ...Object.values(devices).map((d) => d.root)],
+      state.about
+        ? [harsh.actor]
+        : state.selected
+          ? [devices[state.selected].root]
+          : [set.desk, ...Object.values(devices).map((d) => d.root)],
     )
     const hit = hits.find(
       (h) =>
@@ -284,6 +328,7 @@ export function workbench(canvas, events) {
       turn,
       tilt,
       spin: spinGoal,
+      harshSpin: harshSpinGoal,
       hit: pick(e),
       pull: state.pull,
     }
@@ -308,7 +353,9 @@ export function workbench(canvas, events) {
       drag.separate = state.selected && Math.abs(dy) > Math.abs(dx)
     }
     canvas.style.cursor = 'grabbing'
-    if (state.selected) {
+    if (state.about) {
+      harshSpinGoal = drag.harshSpin + dx * 0.011
+    } else if (state.selected) {
       if (drag.separate) events.pull(clamp(drag.pull - dy / Math.min(160, height * 0.21), 0, 1))
       else spinGoal = drag.spin + dx * 0.011
     } else {
@@ -322,7 +369,11 @@ export function workbench(canvas, events) {
     drag = null
     canvas.style.cursor = 'grab'
     if (!moved && hit) {
-      if (state.selected) events.layer(hit.layer)
+      if (state.about && hit.id === 'harsh') {
+        changingUntil = previous + 1.3
+        harsh.wave(previous)
+        events.action('harsh')
+      } else if (state.selected) events.layer(hit.layer)
       else if (devices[hit.id]) events.select(hit.id)
       else {
         changingUntil = previous + 0.86
@@ -344,6 +395,7 @@ export function workbench(canvas, events) {
       turn = home
       tilt = 0.48
       spinGoal = -0.48
+      harshSpinGoal = 0.34
       state.zoom = 1
     },
     destroy() {
