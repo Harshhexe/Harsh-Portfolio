@@ -36,6 +36,7 @@ import { projects, entries, stack, github, instagram, email, toolConnections } f
 import { PatchTiles, PatchResults, TechIcon } from './patch'
 import { play, sound } from './audio'
 import { workbench } from './scene'
+import { Analytics } from '@vercel/analytics/react'
 import '@fontsource-variable/dm-sans'
 import './style.css'
 
@@ -864,4 +865,9 @@ function App() {
     </main>
   )
 }
-createRoot(document.getElementById('root')).render(<App />)
+createRoot(document.getElementById('root')).render(
+  <>
+    <App />
+    <Analytics />
+  </>
+)
